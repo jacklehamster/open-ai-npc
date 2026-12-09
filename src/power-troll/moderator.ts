@@ -15,19 +15,23 @@ async function sendSlackData(data: any) {
 
 export async function moderator(imageUrl: string) {
 
-  const moderation = await openai.moderations.create({
-    model: "omni-moderation-latest",
-    input: [
-      {
-        type: "image_url",
-        image_url: {
-          url: imageUrl
+  try {
+    const moderation = await openai.moderations.create({
+      model: "omni-moderation-latest",
+      input: [
+        {
+          type: "image_url",
+          image_url: {
+            url: imageUrl
+          }
         }
-      }
-    ],
-  });
-  if (moderation?.results[0]?.flagged) {
-    await sendSlackData({ text: `Image: ${imageUrl}\n\`\`\`\n${JSON.stringify(moderation, null, 1)}\`\`\`` });
+      ],
+    });
+    if (moderation?.results[0]?.flagged) {
+      await sendSlackData({ text: `Image: ${imageUrl}\n\`\`\`\n${JSON.stringify(moderation, null, 1)}\`\`\`` });
+    }
+  } catch (error) {
+    console.error('Error moderating image:', error);
   }
   return true;
 }

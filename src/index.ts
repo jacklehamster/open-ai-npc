@@ -27,6 +27,20 @@ app.use(function (req, res, next) {
 
 const port = parseInt(process.env.PORT ?? "4000");
 
+//  An OpenAI failure (ex: 429 when credits run out) should fail the request, not the whole server.
+function errorStatus(error: unknown): number {
+  const status = (error as { status?: number })?.status;
+  return typeof status === "number" && status >= 400 && status < 600 ? status : 500;
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "Request failed";
+}
+
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled rejection:", reason);
+});
+
 interface Query {
   choice?: string;
   model?: string;
@@ -41,8 +55,15 @@ app.use("/detective-game", express.static(path.join(import.meta.dir, '../detecti
 app.get("/api", async (req, res) => {
   const query = req.query as Query;
   let choice = (query.choice ?? "") as string;
-  const response = await fetchChoice(choice, query.model ?? undefined, query.creature ?? undefined);
-  return query.jsonp ? res.send(`${query.jsonp}(${JSON.stringify(response)})`) : res.json(response);
+  try {
+    const response = await fetchChoice(choice, query.model ?? undefined, query.creature ?? undefined);
+    return query.jsonp ? res.send(`${query.jsonp}(${JSON.stringify(response)})`) : res.json(response);
+  } catch (error) {
+    console.error('Error fetching choice:', error);
+    const errorResponse = { error: errorMessage(error) };
+    res.status(errorStatus(error));
+    return query.jsonp ? res.send(`${query.jsonp}(${JSON.stringify(errorResponse)})`) : res.json(errorResponse);
+  }
 });
 
 app.get("ping", (req, res) => {
@@ -199,14 +220,21 @@ app.get("/comment", async (req, res) => {
       value,
     };
   });
-  const response = await makeComment(
-    situations, model as ChatModel, seed, dictionary ? JSON.parse(dictionary) : undefined,
-    cf
-  );
-  const formattedResponse = typeof (response) === "object" ? response : {
-    response,
-  };
-  return query.jsonp ? res.type('.js').send(`${query.jsonp}(${JSON.stringify(formattedResponse)})`) : res.json(formattedResponse);
+  try {
+    const response = await makeComment(
+      situations, model as ChatModel, seed, dictionary ? JSON.parse(dictionary) : undefined,
+      cf
+    );
+    const formattedResponse = typeof (response) === "object" ? response : {
+      response,
+    };
+    return query.jsonp ? res.type('.js').send(`${query.jsonp}(${JSON.stringify(formattedResponse)})`) : res.json(formattedResponse);
+  } catch (error) {
+    console.error('Error making comment:', error);
+    const errorResponse = { error: errorMessage(error) };
+    res.status(errorStatus(error));
+    return query.jsonp ? res.type('.js').send(`${query.jsonp}(${JSON.stringify(errorResponse)})`) : res.json(errorResponse);
+  }
 });
 
 addRoutes(app, {
