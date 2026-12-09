@@ -88,7 +88,14 @@ export function addCustomRoute(app: Express) {
     const systemPrompt = req.query.systemPrompt?.toString() ?? "";
     const prompt = req.query.prompt?.toString() ?? "";
     const model = req.query.model?.toString();
-    const message = await getMessage(systemPrompt, prompt, { model });
+    let message;
+    try {
+      message = await getMessage(systemPrompt, prompt, { model });
+    } catch (error) {
+      console.error('Error fetching prompt:', error);
+      res.status(500).json({ error: 'Failed to fetch prompt' });
+      return;
+    }
     const url = new URL(req.protocol + '://' + req.get('host') + req.originalUrl);
 
     const data = {
